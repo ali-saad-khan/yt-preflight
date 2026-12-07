@@ -1,0 +1,39 @@
+[project]
+name = "yt-preflight"
+version = "0.1.0"
+description = "Pre-upload linter for YouTube videos and Shorts: file checks (length, 9:16, loudness) and metadata rules (title, tags, kids and synthetic flags, scheduling). CLI, MCP server and Claude Code skill."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["youtube", "shorts", "lint", "upload", "ffmpeg", "metadata", "mcp", "claude-code", "creator-tools"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Multimedia :: Video",
+]
+
+[project.urls]
+Homepage = "https://github.com/ali-saad-khan/yt-preflight"
+Source = "https://github.com/ali-saad-khan/yt-preflight"
+Issues = "https://github.com/ali-saad-khan/yt-preflight/issues"
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+yt-preflight = "yt_preflight.cli:main"
+yt-preflight-mcp = "yt_preflight.mcp_server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/yt_preflight"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
