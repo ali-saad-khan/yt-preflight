@@ -42,6 +42,19 @@ report = preflight({"title": "...", "made_for_kids": False, "synthetic": False},
 report.score, [r for r in report.results if r.status != "pass"]
 ```
 
+## Live audit: what YouTube actually holds (0.2)
+`yt-preflight` checks what you are *about to* upload. `yt-preflight-audit` checks what is *really on the channel* now, read-only, and compares it with your queue:
+
+```bash
+pip install "yt-preflight[youtube]"
+yt-preflight-audit --token token.json --queue queue.json --probe
+```
+It lists every upload and reports videos stuck in processing or rejected, private videos with no publish time (they never go out), schedules that have passed, tags, titles, the kids setting, duplicate titles, drift between the queue and YouTube (title, privacy, publish time), and a **queue-versus-channel check**: items your queue says were uploaded that the channel does not hold. With `--probe` it asks YouTube's public oEmbed endpoint whether each missing video exists (private) or is gone (404), which tells "uploaded to another channel" from "deleted". It only calls list endpoints, never writes anything, and never prints the token. Thumbnail checks now include dimensions (16:9, at least 1280 wide).
+
+Why a live audit: a queue file is a record of what you meant to happen. On my own channel it disagreed with reality in two ways: it flagged problems that did not exist on YouTube, and it did not know that a block of videos had gone to a different channel.
+
+**What it cannot see:** YouTube does not return the altered/synthetic-content flag when reading, so it cannot be audited through the API; the report says so and points to Studio. MCP: the new read-only `audit_channel` tool.
+
 ## As an MCP server
 ```bash
 pip install "yt-preflight[mcp]"
@@ -49,7 +62,7 @@ pip install "yt-preflight[mcp]"
 ```json
 { "mcpServers": { "yt-preflight": { "command": "yt-preflight-mcp" } } }
 ```
-Tools: `check_video`, `check_metadata`, `check_queue`. All are read-only; none uploads or changes anything.
+Tools: `check_video`, `check_metadata`, `check_queue`, `audit_channel`. All are read-only; none uploads or changes anything.
 
 ## As a Claude Code skill
 Copy `skill/yt-preflight/` to `~/.claude/skills/yt-preflight/`. It makes the assistant run the checks before any upload and fix findings before asking for approval.

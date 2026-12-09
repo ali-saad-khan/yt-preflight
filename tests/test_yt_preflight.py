@@ -161,7 +161,7 @@ def test_missing_video_on_this_machine_is_skipped_not_failed():
     assert rep.count("fail") == 0 and any(r.status == "skip" for r in rep.results)
 
 
-# --- MCP server (names the tools on purpose: check_video, check_metadata, check_queue) ---------------------
+# --- MCP server (names the tools on purpose: check_video, check_metadata, check_queue, audit_channel) ---------------------
 
 def test_mcp_tools_registered_and_callable(tmp_path):
     pytest.importorskip("mcp")
@@ -171,7 +171,7 @@ def test_mcp_tools_registered_and_callable(tmp_path):
     lister = getattr(srv, "list_tools", None) or srv._tool_manager.list_tools
     tools = lister()
     tools = asyncio.run(tools) if asyncio.iscoroutine(tools) else tools
-    assert {t.name for t in tools} == {"check_video", "check_metadata", "check_queue"}
+    assert {t.name for t in tools} == {"check_video", "check_metadata", "check_queue", "audit_channel"}
 
     def call(name, args):
         r = srv.call_tool(name, args)

@@ -5,6 +5,7 @@ from typing import Annotated
 from .core import load_items, preflight, preflight_batch
 from .metadata import check_metadata as _meta
 from .video import check_video as _video
+from .audit import audit_videos, build_service, fetch_videos, summarise
 
 
 def _hints(read_only: bool, destructive: bool = False, idempotent: bool = True, open_world: bool = False) -> dict:
@@ -56,6 +57,21 @@ def build_server():
         """Check every item in an upload queue file and return per-item reports plus the most common findings. Reads files only."""
         items = load_items(path, tuple(s for s in status.split(",") if s) or None)
         return preflight_batch(items, check_files=check_files).as_dict()
+
+    @mcp.tool(annotations=_hints(read_only=True, open_world=True))
+    def audit_channel(
+        token_path: Annotated[str, Field(description="Path to an authorised-user token JSON for the channel (youtube.readonly is enough). Never returned or printed.")],
+        queue_path: Annotated[str, Field(description="Optional queue JSON to compare with the live channel. Empty means no comparison.")] = "",
+    ) -> dict:
+        """Read-only audit of what YouTube actually holds for the channel: stuck or rejected uploads, private videos with no publish time, overdue schedules, tags, titles, duplicate titles and drift from the queue. Only calls YouTube list endpoints; changes nothing. Needs the optional youtube extra."""
+        import json as _json
+        channel, videos = fetch_videos(build_service(token_path))
+        queue = None
+        if queue_path:
+            data = _json.load(open(queue_path, encoding="utf-8"))
+            queue = data.get("items", []) if isinstance(data, dict) else data
+        batch = audit_videos(videos, queue)
+        return {"summary": summarise(channel, videos, batch), **batch.as_dict()}
 
     return mcp
 

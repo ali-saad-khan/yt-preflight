@@ -37,6 +37,36 @@ def tag_chars(tags: list[str]) -> int:
     return sum(len(t) + (2 if " " in t else 0) for t in tags) + max(len(tags) - 1, 0)
 
 
+def image_size(path: str) -> tuple[int, int] | None:
+    """Width and height of a PNG or JPEG, read from the file header (no dependencies)."""
+    import struct
+    try:
+        with open(path, "rb") as f:
+            head = f.read(26)
+            if head[:8] == b"\x89PNG\r\n\x1a\n":
+                return struct.unpack(">II", head[16:24])
+            if head[:2] == b"\xff\xd8":
+                f.seek(2)
+                while True:
+                    b = f.read(1)
+                    while b and b != b"\xff":
+                        b = f.read(1)
+                    while b == b"\xff":
+                        b = f.read(1)
+                    if not b:
+                        return None
+                    marker = b[0]
+                    if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                        f.read(3)
+                        h, w = struct.unpack(">HH", f.read(4))
+                        return w, h
+                    seg = struct.unpack(">H", f.read(2))[0]
+                    f.seek(seg - 2, 1)
+    except (OSError, struct.error):
+        return None
+    return None
+
+
 def check_metadata(meta: dict, now: datetime | None = None, root: str | None = None) -> list[Result]:
     now = now or datetime.now(timezone.utc)
     out: list[Result] = []
@@ -135,4 +165,10 @@ def check_metadata(meta: dict, now: datetime | None = None, root: str | None = N
             sz = os.path.getsize(th)
             out.append(Result("meta.thumbnail", "thumbnail exists and is 2 MB or less", "fail" if sz > R.THUMB_MAX_BYTES else "pass", f"{sz // 1024} KB",
                               "Compress it under 2 MB." if sz > R.THUMB_MAX_BYTES else ""))
+            dim = image_size(th)
+            if dim:
+                w, h = dim
+                ok = w >= 1280 and abs(w / h - 16 / 9) < 0.02
+                out.append(Result("meta.thumbnail_size", "thumbnail is 16:9 and at least 1280 wide", "pass" if ok else "warn", f"{w}x{h}",
+                                  "" if ok else "Use 1280x720 (16:9) so it is not cropped or blurry."))
     return out
