@@ -107,21 +107,29 @@ def build_service(token_path: str):
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
 
 
-def fetch_videos(service) -> tuple[dict, list[dict]]:
-    """Channel summary and every upload (snippet, status, contentDetails, statistics). Only list calls."""
+def fetch_videos(service, extra_ids=()) -> tuple[dict, list[dict]]:
+    """Channel summary and every upload (snippet, status, contentDetails, statistics). Only list calls.
+
+    The uploads playlist can return duplicate entries and silently omit videos (seen: 197 entries, 138 distinct), so ids you already
+    know about (`extra_ids`, e.g. from your queue) are also looked up directly with videos.list and merged in."""
     ch = service.channels().list(part="contentDetails,statistics,snippet", mine=True).execute()["items"][0]
     uploads = ch["contentDetails"]["relatedPlaylists"]["uploads"]
-    ids, token = [], None
+    raw, token, total = [], None, None
     while True:
         r = service.playlistItems().list(part="contentDetails", playlistId=uploads, maxResults=50, pageToken=token).execute()
-        ids += [i["contentDetails"]["videoId"] for i in r.get("items", [])]
+        raw += [i["contentDetails"]["videoId"] for i in r.get("items", [])]
+        total = r.get("pageInfo", {}).get("totalResults", total)
         token = r.get("nextPageToken")
         if not token:
             break
-    ids = list(dict.fromkeys(ids))
+    from_playlist = list(dict.fromkeys(raw))
+    extra = [i for i in dict.fromkeys(extra_ids) if i and i not in set(from_playlist)]
+    ids = from_playlist + extra
     vids: list[dict] = []
     for k in range(0, len(ids), 50):
         vids += service.videos().list(part="snippet,status,contentDetails,statistics", id=",".join(ids[k:k + 50])).execute().get("items", [])
+    ch["_coverage"] = {"playlist_entries": len(raw), "playlist_distinct": len(from_playlist), "reported_total": total,
+                       "found_only_by_direct_lookup": len([v for v in vids if v.get("id") in set(extra)])}
     return ch, vids
 
 
@@ -130,7 +138,7 @@ def summarise(channel: dict, videos: list[dict], batch: BatchReport) -> dict:
     pub = [v for v in videos if v.get("status", {}).get("privacyStatus") == "public"]
     return {"channel": channel.get("snippet", {}).get("title"), "subscribers": channel.get("statistics", {}).get("subscriberCount"),
             "videos": len(videos), "by_privacy": dict(priv), "public_views": sum(int(v.get("statistics", {}).get("viewCount", 0)) for v in pub),
-            "findings": batch.by_check(), "note": SYNTHETIC_NOTE}
+            "findings": batch.by_check(), "coverage": channel.get("_coverage"), "note": SYNTHETIC_NOTE}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -142,11 +150,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--strict", action="store_true", help="exit 1 on warnings too")
     a = ap.parse_args(argv)
     service = build_service(a.token)
-    channel, videos = fetch_videos(service)
     queue = None
     if a.queue:
         data = json.load(open(a.queue, encoding="utf-8"))
         queue = data.get("items", []) if isinstance(data, dict) else data
+    channel, videos = fetch_videos(service, [i.get("video_id") for i in (queue or []) if i.get("video_id")])
     batch = audit_videos(videos, queue)
     info = summarise(channel, videos, batch)
     if a.probe and queue:
@@ -159,6 +167,10 @@ def main(argv: list[str] | None = None) -> int:
         from .report import batch_text
         print(f"{info['channel']}: {info['videos']} videos {info['by_privacy']}, {info['subscribers']} subscribers, {info['public_views']} public views\n")
         print(batch_text(batch))
+        cov = info.get("coverage") or {}
+        if cov and (cov.get("playlist_distinct", 0) < (cov.get("reported_total") or 0) or cov.get("found_only_by_direct_lookup")):
+            print(f"\nnote: the uploads playlist listed {cov['playlist_distinct']} distinct videos ({cov['playlist_entries']} entries, YouTube reports {cov['reported_total']}); "
+                  f"{cov['found_only_by_direct_lookup']} more were found by looking up your queue's ids directly. Videos not in your queue may still be missing from this report.")
         if "probe" in info:
             print(f"\nprobe of queue items missing from the channel: {info['probe']} (exists = on YouTube but not on this channel; gone = deleted)")
         print("\n" + SYNTHETIC_NOTE)

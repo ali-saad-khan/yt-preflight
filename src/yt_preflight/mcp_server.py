@@ -65,11 +65,11 @@ def build_server():
     ) -> dict:
         """Read-only audit of what YouTube actually holds for the channel: stuck or rejected uploads, private videos with no publish time, overdue schedules, tags, titles, duplicate titles and drift from the queue. Only calls YouTube list endpoints; changes nothing. Needs the optional youtube extra."""
         import json as _json
-        channel, videos = fetch_videos(build_service(token_path))
         queue = None
         if queue_path:
             data = _json.load(open(queue_path, encoding="utf-8"))
             queue = data.get("items", []) if isinstance(data, dict) else data
+        channel, videos = fetch_videos(build_service(token_path), [i.get("video_id") for i in (queue or []) if i.get("video_id")])
         batch = audit_videos(videos, queue)
         return {"summary": summarise(channel, videos, batch), **batch.as_dict()}
 

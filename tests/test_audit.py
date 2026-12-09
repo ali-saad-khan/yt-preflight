@@ -197,3 +197,28 @@ def test_probe_exists_distinguishes_private_from_gone():
     assert probe_exists("x", opener(403)) == "exists" and probe_exists("x", opener(401)) == "exists"      # private videos
     assert probe_exists("x", opener(404)) == "gone"
     assert probe_exists("x", opener(500)) == "unknown"
+
+
+def test_playlist_listing_gaps_are_filled_by_direct_lookup_so_no_false_missing():
+    """Regression: the uploads playlist returned 197 entries but only 138 distinct videos; ids known from the queue must be looked up directly."""
+    class Gappy(Fake):
+        def __init__(self):
+            super().__init__()
+            self.pages = {None: {"items": [{"contentDetails": {"videoId": "a"}}, {"contentDetails": {"videoId": "a"}}], "pageInfo": {"totalResults": 3}}}
+
+        def videos(self):
+            outer = self
+
+            class V:
+                def list(self, **kw):
+                    outer.log.append(("videos.list", kw["id"]))
+                    return Call(outer.log, "v", {"items": [{"id": i} for i in kw["id"].split(",")]})
+            return V()
+    f = Gappy()
+    ch, vids = fetch_videos(f, extra_ids=["b", "a", None])
+    assert [v["id"] for v in vids] == ["a", "b"]                       # b exists but the playlist never listed it
+    assert ch["_coverage"] == {"playlist_entries": 2, "playlist_distinct": 1, "reported_total": 3, "found_only_by_direct_lookup": 1}
+    q = [{"video_id": "a", "status": "uploaded"}, {"video_id": "b", "status": "uploaded"}]
+    b = audit_videos(vids, q, now=NOW)
+    assert not any(i.label.startswith("queue vs channel") for i in b.items)      # no false alarm
+    assert {c[0] for c in f.log} <= {"channels.list", "playlistItems.list", "videos.list"}
