@@ -1,5 +1,7 @@
 # yt-preflight
 
+[![yt-preflight MCP server](https://glama.ai/mcp/servers/ali-saad-khan/yt-preflight/badges/score.svg)](https://glama.ai/mcp/servers/ali-saad-khan/yt-preflight)
+
 **A pre-upload linter for YouTube videos and Shorts.** It checks the video file (length, vertical 9:16, resolution, loudness) and the metadata (title, description, tags, the *made for kids* and *synthetic content* flags, scheduling) and tells you what to fix before YouTube rejects it or a small problem costs you views. Run it on one video or on your whole upload queue.
 
 I built it for my own Shorts channel, where the same checks were done by hand for every upload. It is a CLI with no dependencies, an MCP server and a Claude Code skill.
